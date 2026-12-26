@@ -230,21 +230,41 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
       flush().catch(() => {});
     }
     if (!readonly) retry();
-    const interval = setInterval(async () => {
-      if (!r.lock)
-        try {
-          await post("lease");
-          retry();
-        } catch (e) {
-          R(e.message);
-          if (e.message.includes("分頁")) {
-            r.lock = true;
-            K(true);
-            r.control?.abort();
-            E("已失去編輯權，請先匯出本機草稿");
+    const interval = setInterval(
+      async () => {
+        if (r.lock && !r.pending && !data.conflict && r.api) {
+          try {
+            const current = await api(url);
+            if (current.rev > r.rev) {
+              r.rev = current.rev;
+              r.files = current.files;
+              r.api.addFiles(Object.values(current.files || {}));
+              T((r.title = current.title));
+              C((r.chat = current.chat));
+              display(current.scene);
+            }
+            R("唯讀");
+          } catch {
+            R("唯讀 · 等待重新連線");
           }
+          return;
         }
-    }, 5000);
+        if (!r.lock)
+          try {
+            await post("lease");
+            retry();
+          } catch (e) {
+            R(e.message);
+            if (e.message.includes("分頁")) {
+              r.lock = true;
+              K(true);
+              r.control?.abort();
+              E("已失去編輯權，請先匯出本機草稿");
+            }
+          }
+      },
+      readonly ? 1500 : 5000,
+    );
     window.addEventListener("online", retry);
     function before(e) {
       if (r.pending) {
@@ -271,8 +291,8 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [chat, busy]);
-  function say(role, text) {
-    C((r.chat = [...r.chat, { role, text }]));
+  function say(role, text, run) {
+    C((r.chat = [...r.chat, { role, text, run }]));
     changed();
   }
   function display(s) {
@@ -284,9 +304,9 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
     });
     changed();
   }
-  function history(redo = false) {
+  function history(redo = false, run) {
     const stack = redo ? r.redo : r.undo,
-      entry = stack.at(-1);
+      entry = run ? stack.find((e) => e.run === run) : stack.at(-1);
     if (!entry) return;
     const [before, after] = redo
       ? [entry.before, entry.after]
@@ -310,7 +330,8 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
       E("相關物件已修改，保留目前畫布");
       return;
     }
-    stack.pop();
+    r.manual = false;
+    stack.splice(stack.indexOf(entry), 1);
     (redo ? r.undo : r.redo).push(entry);
     display([
       ...after
@@ -369,7 +390,7 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
         return;
       say("user", q);
       const actions = plan.actions;
-      apply(r.scene, actions);
+      apply(r.scene, actions, plan.layout);
       const groups = actions.some((a) => a.type !== "add")
         ? [actions]
         : actions.map((a) => [a]);
@@ -377,9 +398,9 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
         signal.throwIfAborted();
         if (entry && r.signature !== signature(entry.after))
           throw Error("畫布已變動，已暫停");
-        const after = apply(r.scene, batch);
+        const after = apply(r.scene, batch, plan.layout);
         if (!entry) {
-          entry = { before: r.scene };
+          entry = { before: r.scene, run: uid() };
           r.undo.push(entry);
           r.redo = [];
           r.manual = false;
@@ -392,9 +413,9 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
       signal.throwIfAborted();
       if (entry && !entry.before.length)
         r.api.scrollToContent(r.scene, { fitToContent: true, maxZoom: 1 });
-      say("agent", plan.text);
+      say("agent", plan.text, entry?.run);
     } catch (e) {
-      if (signal.aborted) say("agent", "已停止");
+      if (signal.aborted) say("agent", "已停止", entry?.run);
       else {
         E(e.message);
         Q(q);
@@ -506,9 +527,17 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
                     </>
                   )}
                   {chat.map((m, i) => (
-                    <p key={i} className={m.role}>
-                      {m.text}
-                    </p>
+                    <div key={i}>
+                      <p className={m.role}>{m.text}</p>
+                      {m.run && r.undo.some((e) => e.run === m.run) && (
+                        <button
+                          disabled={lock || !!busy}
+                          onClick={() => history(false, m.run)}
+                        >
+                          撤回這次改圖
+                        </button>
+                      )}
+                    </div>
                   ))}
                   <div ref={end}>{busy}</div>
                 </>

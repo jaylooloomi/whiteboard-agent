@@ -3,7 +3,7 @@ import {
   restoreElements,
 } from "@excalidraw/excalidraw";
 const make = (s) => convert([s], { regenerateIds: false });
-export function apply(scene, actions) {
+export function apply(scene, actions, layout) {
   let out = structuredClone(scene);
   const find = (id) => out.find((e) => e.id === id);
   function touch(e, patch) {
@@ -65,6 +65,13 @@ export function apply(scene, actions) {
         y = parent ? parent.y + parent.height + 85 : 100;
       const width = Math.min(320, Math.max(168, label.length * 20 + 44)),
         height = 68 + Math.floor(label.length / 14) * 25;
+      if (layout === "radial" && parent) {
+        const left = out.some(
+          (e) => e.type === "arrow" && e.startBinding?.elementId === from,
+        );
+        x = left ? parent.x - width - 100 : parent.x + parent.width + 100;
+        y = parent.y;
+      }
       while (
         out.some(
           (e) =>

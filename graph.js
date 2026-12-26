@@ -1,4 +1,9 @@
 export function graph(scene) {
+  const labels = new Map(
+    scene
+      .filter((e) => e.containerId && !e.isDeleted && e.type === "text")
+      .map((e) => [e.containerId, e.text]),
+  );
   const nodes = scene
     .filter(
       (x) =>
@@ -6,13 +11,7 @@ export function graph(scene) {
     )
     .map((x) => ({
       id: x.id,
-      label:
-        scene.find(
-          (t) => t.containerId === x.id && t.type === "text" && !t.isDeleted,
-        )?.text ||
-        x.text ||
-        x.name ||
-        "未命名 " + x.type,
+      label: labels.get(x.id) || x.text || x.name || "未命名 " + x.type,
       groups: x.groupIds,
     }));
   const ids = new Set(nodes.map((n) => n.id));
@@ -26,7 +25,7 @@ export function graph(scene) {
         id: x.id,
         from: ids.has(a) ? a : null,
         to: ids.has(b) ? b : null,
-        label: scene.find((t) => t.containerId === x.id && !t.isDeleted)?.text,
+        label: labels.get(x.id),
         direction:
           x.startArrowhead && x.endArrowhead
             ? "↔"
@@ -45,7 +44,9 @@ export function local(q, { nodes, edges }, selection, mode) {
     .filter((n) => q.includes(n.label))
     .sort((a, b) => b.label.length - a.label.length);
   const target = match[0] || candidates[0];
-  const next = edges.filter((e) => e.from === target?.id && e.to);
+  const next = edges.filter(
+    (e) => e.from === target?.id && e.to && e.direction !== "—",
+  );
   const name = (id) => nodes.find((n) => n.id === id)?.label;
   const answer = (text) => ({ text, actions: [] });
   if (mode === "talk" || /下一步是|為什麼|有哪些|解釋|摘要|[?？]$/.test(q))
@@ -66,7 +67,10 @@ export function local(q, { nodes, edges }, selection, mode) {
     actions.push({ type: "add", id, label, from: parent });
     return id;
   }
-  if (target && /刪除|改為|改成|改名/.test(q)) {
+  if (/加星號/.test(q)) {
+    for (const n of candidates)
+      actions.push({ type: "rename", id: n.id, label: "★ " + n.label });
+  } else if (target && /刪除|改為|改成|改名/.test(q)) {
     if (
       match.filter((n) => n.label === target.label).length > 1 ||
       (!match.length && candidates.length > 1)
@@ -82,9 +86,28 @@ export function local(q, { nodes, edges }, selection, mode) {
           },
     );
   } else if (/→|->/.test(q)) {
-    let prev;
-    for (const s of q.replace(/^.*?畫出?/, "").split(/→|->/))
-      prev = node(s.trim(), prev);
+    const labels = new Map(),
+      links = new Set();
+    const source = q
+      .split(/[：:]/)
+      .pop()
+      .replace(/^.*?畫出?/, "");
+    for (const chain of source.split(/[，,；;\n]/)) {
+      let prev;
+      for (const segment of chain.split(/→|->/)) {
+        const label = segment.trim();
+        if (!label) continue;
+        let current = labels.get(label);
+        if (!current) {
+          current = node(label, prev);
+          labels.set(label, current);
+        } else if (prev && prev !== current && !links.has(prev + current)) {
+          actions.push({ type: "link", from: prev, to: current });
+        }
+        if (prev) links.add(prev + current);
+        prev = current;
+      }
+    }
   } else if (/旅行/.test(q)) {
     let root = node("旅行");
     node("高鐵", node("交通", root));
@@ -114,7 +137,11 @@ export function local(q, { nodes, edges }, selection, mode) {
     return answer(
       "本機模式支援 A → B → C、旅行心智圖、前端架構及「新增」「改為」「刪除」。自由對話需設定模型。",
     );
-  return { text: "已依指示更新畫布。", actions };
+  return {
+    text: "已依指示更新畫布。",
+    actions,
+    layout: /心智圖|旅行/.test(q) ? "radial" : "vertical",
+  };
 }
 export function validate(plan, g, selection, mode) {
   const ids = new Set(g.nodes.map((n) => n.id)),

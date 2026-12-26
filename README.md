@@ -30,3 +30,10 @@ npm audit
 ## 範圍
 
 根據 excalidraw-room-mcp 0.8.1（MIT）的公開文件，房間連結授予編輯權。這版採用 Excalidraw API 直接管理私人場景，未接入或實測外部房間。服務端保存整份帶版本的場景，模型先回完整計畫再由瀏覽器分批繪製。沒有 SSE 事件日誌、多人編輯或完整版本還原。請勿將開發伺服器直接公開上網，公網部署前需限制註冊及模型費用、啟用 HTTPS、SECURE_COOKIE=1 並完成備份與安全驗收。
+
+## 補充驗證
+
+- `node quality.js` 用本機解析器檢查三組共 30 個明確指定節點與方向的合成提示。每題一次，檢查節點與方向。這是結構解析回歸。
+- `node quality.js --live` 會向已設定的模型送出 **90 次可能計費的請求**，只用合成案例。每題三次至少兩次正確，每組至少九題通過。輸出追加至 quality-results.jsonl。這套題庫只評分指定結構，另需人工驗收自然語言、歧義、排版及保護手動修改。
+- `node bench.js` 量測 200 個節點、250 條邊，100 次大綱生成與儲存。記憶體 SQLite、同機 HTTP，不含 DOM、模型及廣域網路。原始結果見 [benchmark.json](docs/benchmark.json)。
+- [驗收進度與差異](docs/verification.md)
