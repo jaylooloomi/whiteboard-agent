@@ -1,0 +1,184 @@
+body {
+  font: 15px/1.55 system-ui;
+  color: #213b3a;
+  background: #f6f8f7;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #dbe4e0;
+  border-radius: 10px;
+  background: white;
+  padding: 9px 14px;
+}
+button,
+select {
+  cursor: pointer;
+}
+button:hover,
+.active {
+  background: #ddf3e9;
+}
+button:disabled {
+  opacity: 0.55;
+}
+.primary {
+  background: #12695b;
+  color: white;
+  border-color: transparent;
+}
+.primary:hover {
+  background: #15554e;
+}
+.home {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(#cfded7 1px, transparent 1px) 0 0/22px 22px;
+}
+.home section {
+  padding: 44px;
+  background: white;
+  border: 1px solid #dae6e1;
+  border-radius: 24px;
+  box-shadow: 0 20px 60px #245a4812;
+  max-width: 75vw;
+  min-width: min(340px, 70vw);
+}
+.home input {
+  display: block;
+  margin-bottom: 16px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+.grid button {
+  text-align: left;
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.right {
+  float: right;
+}
+small {
+  color: #657e79;
+  display: block;
+}
+.workspace,
+.workspace aside {
+  display: flex;
+  flex-direction: column;
+  background: white;
+}
+.workspace {
+  height: 100dvh;
+}
+.workspace header,
+nav {
+  display: flex;
+  align-items: center;
+  padding: 12px;
+  gap: 8px;
+  border-bottom: 1px solid #e3eae8;
+  flex-wrap: wrap;
+}
+.workspace header input {
+  font-weight: bold;
+  border: none;
+  min-width: 80px;
+  flex: 1;
+}
+.body,
+.canvas,
+.scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.body {
+  display: flex;
+}
+aside {
+  width: 34%;
+  min-width: 300px;
+  max-width: 70%;
+  border-right: 1px solid #e3eae8;
+  resize: horizontal;
+  overflow: hidden;
+}
+nav button {
+  border: none;
+}
+nav small {
+  margin-left: auto;
+}
+.scroll {
+  overflow: auto;
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.scroll button {
+  display: block;
+  margin: 10px 0;
+  width: 100%;
+  text-align: left;
+}
+.scroll p {
+  white-space: pre-wrap;
+}
+.user {
+  margin-left: 10%;
+  background: #e0f4eb;
+  border-radius: 16px;
+  padding: 14px;
+}
+.agent:before {
+  content: "✦ 墨流";
+  display: block;
+  font-weight: bold;
+  color: #12695b;
+}
+footer {
+  margin: 14px;
+  border-radius: 16px;
+  border: 1px solid #c2d4ce;
+  padding: 10px;
+}
+footer textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  min-height: 80px;
+  border: none;
+}
+footer select {
+  border: none;
+}
+[role="alert"] {
+  color: #a03a23;
+  margin: 10px;
+}
+@media (max-width: 740px) {
+  aside {
+    width: 100%;
+    max-width: 100%;
+  }
+  aside + .canvas {
+    position: absolute;
+    visibility: hidden;
+    width: 95%;
+    height: 60%;
+  }
+  .workspace header button {
+    font-size: 12px;
+    padding: 5px;
+  }
+}
