@@ -53,7 +53,7 @@ export function materialize(flow, scene) {
     refreshDimensions: true,
   }).map((e) => ({ ...e, customData: { flowCopy: true } }));
 }
-function Preview({ flow }) {
+export function Preview({ flow }) {
   return (
     <svg
       aria-label="流程圖預覽"

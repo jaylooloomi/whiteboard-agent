@@ -3,3 +3,6 @@ dist/
 *.db*
 .env*
 quality-results.jsonl
+__pycache__/
+.venv/
+*.gguf

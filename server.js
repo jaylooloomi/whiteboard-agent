@@ -1,3 +1,7 @@
+import { compact, compactActions, compactTalk } from "./compact.js";
+import { installRoom } from "./room.js";
+import { intelligence } from "./intelligence.js";
+import { workspace } from "./collaboration.js";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -19,6 +23,9 @@ const sql = (s) => db.prepare(s),
   app = express(),
   model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
 app.use(express.static("dist"), express.json({ limit: "15mb" }));
+app.use((err, req, res, next) =>
+  res.sendStatus(err.status === 413 ? 413 : 400),
+);
 app.use("/api", (req, res, next) => {
   res.set("Cache-Control", "no-store");
   if (req.method === "POST" && !req.is("application/json"))
@@ -84,8 +91,8 @@ app.get("/api/boards", (req, res) =>
     user: req.user,
     model: process.env.OPENAI_API_KEY ? model : null,
     boards: sql(
-      "select id,title,updated from boards where user=? order by updated desc",
-    ).all(req.user),
+      "select id,title,updated from boards where user=? or id in (select board from members where user=?) order by updated desc",
+    ).all(req.user, req.user),
   }),
 );
 app.post("/api/boards", (req, res) => {
@@ -99,40 +106,39 @@ app.post("/api/boards", (req, res) => {
   );
   res.json({ id });
 });
-app.use("/api/b/:id", (req, res, next) => {
-  const b = (req.board = sql("select * from boards where user=? and id=?").get(
-    req.user,
-    req.params.id,
-  ));
-  if (!b) return res.sendStatus(404);
-  if (req.method === "GET")
-    return res.json({ ...JSON.parse(b.data), title: b.title, rev: b.rev });
-  const { tab } = req.body;
-  if (
-    !tab ||
-    typeof tab !== "string" ||
-    (b.tab !== tab && b.expires > Date.now())
-  )
-    return res.sendStatus(423);
-  sql("update boards set tab=?,expires=? where id=?").run(
-    tab,
-    Date.now() + 15000,
-    b.id,
-  );
-  next();
-});
-app.post("/api/b/:id/release", (req, res) => {
-  sql("update boards set expires=0 where id=?").run(req.board.id);
-  res.json({});
-});
+const collab = workspace(app, db);
+intelligence(app, model, limited);
+installRoom(app, limited);
 app.post("/api/b/:id/lease", (req, res) => res.json({ rev: req.board.rev }));
 app.post("/api/b/:id/save", (req, res) => {
   const { op, rev, data, title } = req.body,
     b = req.board;
   if (
+    typeof op !== "string" ||
     !op ||
+    op.length > 150 ||
+    !Number.isSafeInteger(rev) ||
+    (data?.memory !== undefined &&
+      (typeof data.memory !== "string" || data.memory.length > 3500)) ||
+    (data?.marks !== undefined &&
+      (!Array.isArray(data.marks) ||
+        !data.marks.every((m) => typeof m === "string"))) ||
+    (data?.bg !== undefined && typeof data.bg !== "string") ||
     !Array.isArray(data?.scene) ||
+    data.scene.length > 10000 ||
+    data.scene.some(
+      (x) =>
+        !x ||
+        typeof x.type !== "string" ||
+        typeof x.id !== "string" ||
+        x.id in Object.prototype ||
+        (typeof x.text !== "undefined" && typeof x.text !== "string"),
+    ) ||
     !Array.isArray(data.chat) ||
+    data.chat.some(
+      (m) =>
+        !m || typeof m.text !== "string" || !["user", "agent"].includes(m.role),
+    ) ||
     typeof title !== "string"
   )
     return res.sendStatus(422);
@@ -150,6 +156,7 @@ app.post("/api/b/:id/save", (req, res) => {
   if (rev !== b.rev) return res.sendStatus(409);
   db.exec("BEGIN");
   try {
+    collab.save(b);
     sql("update boards set data=?,title=?,updated=?,rev=rev+1 where id=?").run(
       JSON.stringify(data),
       title.slice(0, 100),
@@ -162,6 +169,7 @@ app.post("/api/b/:id/save", (req, res) => {
     db.exec("ROLLBACK");
     throw e;
   }
+  collab.notify(b);
   res.json({ rev: rev + 1 });
 });
 app.post("/api/b/:id/plan", async (req, res) => {
@@ -171,15 +179,28 @@ app.post("/api/b/:id/plan", async (req, res) => {
   if (typeof q !== "string" || q.length > 4000 || !Array.isArray(selection))
     return res.sendStatus(422);
   if (limited(req.user, 30)) return res.sendStatus(429);
-  const { scene, chat } = JSON.parse(b.data),
+  const { scene, chat, memory } = JSON.parse(b.data),
     g = graph(scene);
   try {
     let plan;
-    if (process.env.OPENAI_API_KEY) {
+    if (compact()) {
+      if (mode === "talk" || /為什麼|如何|[?？]$/.test(q))
+        plan = await compactTalk(q, g, memory);
+      else if (/刪除|改名|改為|改成|加星號/.test(q))
+        plan = local(q, g, selection, mode);
+      else
+        plan = {
+          text: "已建立本機模型建議的流程，請核對內容。",
+          actions: await Array.fromAsync(
+            compactActions(q, g, undefined, selection),
+          ),
+        };
+    } else if (process.env.OPENAI_API_KEY) {
       const payload = JSON.stringify({
         graph: g,
         selection,
         history: chat.slice(-6),
+        memory,
         mode,
         q,
       });
@@ -197,6 +218,8 @@ app.post("/api/b/:id/plan", async (req, res) => {
           body: JSON.stringify({
             model,
             response_format: { type: "json_object" },
+            temperature: 0.15,
+            max_tokens: 1600,
             messages: [
               {
                 role: "system",

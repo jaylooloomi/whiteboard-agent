@@ -1,3 +1,6 @@
+import Studio from "./Studio";
+import { Voice, Timer, streamPlan } from "./extras";
+import { mergeBoard } from "./merge";
 import Soundscape from "./Soundscape";
 import React, { useState as state, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -27,14 +30,19 @@ async function api(url, body, signal) {
       : { signal },
   );
   if (!r.ok)
-    throw Error(
-      {
-        401: "請重新登入或檢查密碼",
-        409: "版本衝突或帳號已存在",
-        423: "另一分頁正在編輯",
-        429: "請稍後重試",
-        422: "無法套用這次操作",
-      }[r.status] || "請檢查連線與輸入",
+    throw Object.assign(
+      Error(
+        {
+          401: "請重新登入或檢查密碼",
+          409: "版本衝突或帳號已存在",
+          423: "另一分頁正在編輯",
+          429: "請稍後重試",
+          422: "無法套用這次操作",
+          503: "辨識元件或模型未設定",
+          502: "外部模型未能完成請求",
+        }[r.status] || "請檢查連線與輸入",
+      ),
+      { status: r.status },
     );
   return r.json();
 }
@@ -68,14 +76,16 @@ function App() {
         readonly = true;
       }
       const data = await api(url),
-        draft = await get(id);
+        draft =
+          (await get(home.user + ":" + id)) ||
+          (data.owner ? await get(id) : undefined);
       if (draft && !readonly && draft.rev === data.rev)
         Object.assign(data, draft.data, { title: draft.title, pending: draft });
       else if (draft && !readonly && draft.rev !== data.rev) {
         data.conflict = draft;
         readonly = true;
       }
-      B({ id, url, tab, data, readonly, model: home.model });
+      B({ id, url, tab, data, readonly, model: home.model, user: home.user });
     } catch (e) {
       E(e.message);
     }
@@ -157,7 +167,7 @@ function App() {
     </main>
   );
 }
-function Editor({ id, url, tab, data, readonly, model, close }) {
+function Editor({ id, url, tab, data, readonly, model, user, close }) {
   const [title, T] = state(data.title),
     [chat, C] = state(data.chat),
     [scene, S] = state(data.scene),
@@ -169,6 +179,8 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
     [scope, P] = state(false),
     [status, R] = state(readonly ? "唯讀" : "已儲存"),
     [busy, U] = state(""),
+    [studio, ST] = state(false),
+    [timer, TT] = state(null),
     [hidden, D] = state(false),
     [lock, K] = state(readonly),
     [error, E] = state("");
@@ -176,6 +188,12 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
     end = useRef(),
     r = useRef({
       rev: data.rev,
+      owner: data.owner,
+      roomEnabled: data.roomEnabled,
+      memory: data.memory,
+      marks: data.marks,
+      bg: data.bg,
+      persist: changed,
       title,
       chat,
       scene,
@@ -186,6 +204,65 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
       undo: [],
       redo: [],
     }).current;
+  const draftKey = user + ":" + id;
+  function commit(scene, text, bg = r.bg, files) {
+    if (r.lock || r.control) return;
+    const run = uid();
+    r.undo.push({
+      before: r.scene,
+      after: scene,
+      run,
+      bgBefore: r.bg || "#ffffff",
+      bgAfter: bg || "#ffffff",
+    });
+    r.redo = [];
+    r.manual = false;
+    r.bg = bg;
+    if (files) {
+      r.files = { ...r.files, ...files };
+      r.api.addFiles(Object.values(files));
+    }
+    display(scene);
+    say("agent", text, run);
+  }
+  function adopt(current) {
+    r.rev = current.rev;
+    r.files = current.files;
+    r.bg = current.bg;
+    r.memory = current.memory;
+    r.marks = current.marks;
+    r.api.addFiles(Object.values(current.files || {}));
+    T((r.title = current.title));
+    C((r.chat = current.chat));
+    display(current.scene, true);
+  }
+  useEffect(() => {
+    if (readonly) return;
+    const live = new EventSource("/api/live/" + id);
+    let stopped = false;
+    async function refresh() {
+      if (r.lock || r.pending || r.saving || !r.api || r.control || r.manual)
+        return;
+      const current = await api(url);
+      if (
+        !stopped &&
+        current.rev > r.rev &&
+        !r.pending &&
+        !r.saving &&
+        !r.control &&
+        !r.manual
+      )
+        adopt(current);
+    }
+    live.onmessage = (e) => {
+      if (JSON.parse(e.data).rev > r.rev) refresh().catch(() => {});
+    };
+    r.refresh = refresh;
+    return () => {
+      stopped = true;
+      live.close();
+    };
+  }, []);
   function signature(s) {
     return s.map((e) => e.id + ":" + e.versionNonce).join("|");
   }
@@ -198,9 +275,16 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
       rev: r.rev,
       op: uid(),
       title: r.title,
-      data: { scene: r.scene, chat: r.chat, files: r.files },
+      data: {
+        scene: r.scene,
+        chat: r.chat,
+        files: r.files,
+        bg: r.bg,
+        marks: r.marks,
+        memory: r.memory,
+      },
     };
-    set(id, r.pending).catch(() => E("本機空間不足，請匯出"));
+    set(draftKey, r.pending).catch(() => E("本機空間不足，請匯出"));
     R("待同步");
     clearTimeout(r.timer);
     r.timer = setTimeout(() => flush().catch(() => {}), 220);
@@ -209,16 +293,49 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
     if (r.saving) await r.saving;
     if (!r.pending || r.lock) return;
     const job = r.pending;
+    if (r.conflict) throw Error("請先處理版本衝突");
     r.saving = post("save", job)
+      .catch(async (e) => {
+        if (e.status !== 409) throw e;
+        const base = await api(url + "/version/" + job.rev),
+          current = await api(url);
+        const merged = mergeBoard(
+          base,
+          { ...job.data, title: job.title },
+          current,
+        );
+        if (!merged || job !== r.pending) {
+          if (job === r.pending) {
+            r.conflict = true;
+            E("相同內容已由其他人修改，請匯出草稿後載入最新版本");
+          }
+          throw e;
+        }
+        const { title, ...data } = merged;
+        const updated = await post("save", {
+          op: uid(),
+          title,
+          data,
+          rev: current.rev,
+        });
+        if (job !== r.pending) {
+          r.conflict = true;
+          E("合併期間又有新修改，請先匯出草稿");
+          throw e;
+        }
+        adopt({ ...merged, rev: updated.rev });
+        return updated;
+      })
       .then(async (result) => {
         r.rev = result.rev;
         if (r.pending === job) {
           r.pending = null;
           R("已儲存");
-          await del(id);
+          await del(draftKey);
+          if (r.owner) await del(id);
         } else {
           r.pending.rev = r.rev;
-          await set(id, r.pending);
+          await set(draftKey, r.pending);
         }
       })
       .catch((e) => {
@@ -255,11 +372,12 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
         }
         if (!r.lock)
           try {
-            await post("lease");
+            const lease = await post("lease");
+            if (lease.rev > r.rev) await r.refresh?.();
             retry();
           } catch (e) {
             R(e.message);
-            if (e.message.includes("分頁")) {
+            if (e.message.includes("分頁") || [401, 404].includes(e.status)) {
               r.lock = true;
               K(true);
               r.control?.abort();
@@ -299,14 +417,15 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
     C((r.chat = [...r.chat, { role, text, run }]));
     changed();
   }
-  function display(s) {
+  function display(s, remote = false) {
     r.signature = signature(s);
     S((r.scene = s));
     r.api.updateScene({
       elements: s,
+      appState: { viewBackgroundColor: r.bg || "#ffffff" },
       captureUpdate: CaptureUpdateAction.NEVER,
     });
-    changed();
+    if (!remote) changed();
   }
   function history(redo = false, run) {
     const stack = redo ? r.redo : r.undo,
@@ -335,6 +454,7 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
       return;
     }
     r.manual = false;
+    if (entry.bgBefore) r.bg = redo ? entry.bgAfter : entry.bgBefore;
     stack.splice(stack.indexOf(entry), 1);
     (redo ? r.undo : r.redo).push(entry);
     display([
@@ -429,6 +549,32 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
       await flush();
       const rev = r.rev,
         original = r.signature;
+      if (mode === "stream") {
+        if (scope) throw Error("串流新增限全圖，請切換至全圖");
+        let summary = "",
+          expected = original;
+        say("user", q);
+        for await (const part of streamPlan(url, { q, rev, tab }, signal)) {
+          if (expected !== r.signature) throw Error("畫布已變動，已暫停");
+          if (part.text) summary = part.text;
+          if (!part.action) continue;
+          const after = apply(r.scene, [part.action]);
+          if (!entry) {
+            entry = { before: r.scene, run: uid() };
+            r.undo.push(entry);
+            r.redo = [];
+            r.manual = false;
+          }
+          entry.after = after;
+          display(after);
+          expected = r.signature;
+          U("繪製中");
+        }
+        if (entry)
+          r.api.scrollToContent(r.scene, { fitToContent: true, maxZoom: 1 });
+        say("agent", summary || "已完成串流", entry?.run);
+        return;
+      }
       const plan = await post(
         "plan",
         { q, rev, mode, selection: scope ? selected : [] },
@@ -473,23 +619,67 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
         Q(q);
       }
     } finally {
+      r.control = null;
       U("");
     }
   }
   const g = graph(scene),
     name = (id) => g.nodes.find((n) => n.id === id)?.label || "未連接";
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("mood", {
+        detail: draft ? 3 : outline ? 0 : studio ? 4 : 1,
+      }),
+    );
+  }, [draft, outline, studio]);
   function download(draft) {
     const a = document.createElement("a"),
       src = draft || r;
     a.href = URL.createObjectURL(
-      new Blob([serializeAsJSON(src.scene, {}, src.files, "local")]),
+      new Blob([
+        serializeAsJSON(
+          src.scene,
+          { viewBackgroundColor: src.bg || "#fff" },
+          src.files,
+          "local",
+        ),
+      ]),
     );
     a.download = title + ".excalidraw";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
   return (
-    <div className="workspace">
+    <div className={"workspace" + (timer ? " focused" : "")}>
+      {timer && (
+        <Timer
+          config={timer}
+          exit={() => {
+            TT(null);
+            D(false);
+            document.exitFullscreen?.().catch(() => {});
+          }}
+        />
+      )}
+      {r.conflict && (
+        <button
+          onClick={async () => {
+            download();
+            if (confirm("已要求匯出。確認保存後載入最新版本？")) {
+              const current = await api(url);
+              await del(draftKey);
+              if (r.owner) await del(id);
+              r.pending = null;
+              r.conflict = false;
+              adopt(current);
+              E("");
+              R("已儲存");
+            }
+          }}
+        >
+          衝突 · 匯出並重新載入
+        </button>
+      )}
       <header>
         <button
           disabled={!!busy}
@@ -517,9 +707,19 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
         <small>{status}</small>
         <Soundscape />
         <button
+          className="studio-launch"
+          onClick={() => {
+            D(false);
+            ST(!studio);
+          }}
+        >
+          工作室
+        </button>
+        <button
           className="primary"
           onClick={() => {
             D(false);
+            ST(false);
             showDraft(true);
           }}
         >
@@ -535,7 +735,39 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
         <button onClick={() => D(!hidden)}>側欄</button>
       </header>
       <div className="body">
-        {!hidden && (
+        {studio && !hidden && (
+          <Studio
+            r={r}
+            scene={scene}
+            selected={selected}
+            locked={lock || !!busy}
+            api={api}
+            post={post}
+            url={url}
+            flush={flush}
+            commit={commit}
+            model={model}
+            ask={(text) => {
+              Q(text);
+              ST(false);
+              O(false);
+              showDraft(false);
+            }}
+            close={() => {
+              ST(false);
+              O(false);
+              showDraft(false);
+            }}
+            focusMode={(m, b) => {
+              TT([m, b]);
+              ST(false);
+              D(true);
+              document.documentElement.requestFullscreen?.().catch(() => {});
+              window.dispatchEvent(new CustomEvent("mood", { detail: 1 }));
+            }}
+          />
+        )}
+        {!studio && !hidden && (
           <aside>
             <nav>
               <button
@@ -626,6 +858,24 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
                 版本衝突，匯出本機草稿
               </button>
             )}
+            {data.conflict && (
+              <button
+                onClick={async () => {
+                  if (
+                    !confirm(
+                      "請先匯出草稿。確定清除本機衝突副本並載入伺服器版本？",
+                    )
+                  )
+                    return;
+                  await del(draftKey);
+                  if (r.owner) await del(id);
+                  await post("release");
+                  close();
+                }}
+              >
+                捨棄本機副本並返回
+              </button>
+            )}
             {!draft && (
               <footer>
                 <textarea
@@ -644,6 +894,7 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
                     }
                   }}
                 />
+                <Voice fill={Q} disabled={lock || !!busy} />
                 <select
                   aria-label="模式"
                   value={mode}
@@ -652,6 +903,7 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
                   <option value="auto">自動</option>
                   <option value="talk">只討論</option>
                   <option value="edit">改圖</option>
+                  {model && <option value="stream">串流新增</option>}
                 </select>
                 <button onClick={() => P(!scope)}>
                   {scope ? "選取" : "全圖"}
@@ -674,6 +926,7 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
             excalidrawAPI={(a) => (r.api = a)}
             initialData={{
               elements: data.scene,
+              appState: { viewBackgroundColor: data.bg || "#ffffff" },
               files: data.files,
               scrollToContent: true,
             }}

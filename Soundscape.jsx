@@ -89,6 +89,7 @@ function createEngine() {
   };
 }
 export default function Soundscape() {
+  const [auto, autoSet] = useState(false);
   const [prefs, set] = useState(preferences),
     [status, update] = useState("off"),
     [open, toggle] = useState(false);
@@ -108,6 +109,13 @@ export default function Soundscape() {
       engine.current?.close();
     };
   }, []);
+  useEffect(() => {
+    function mood(e) {
+      if (auto && active && prefs.id !== e.detail) change({ id: e.detail });
+    }
+    window.addEventListener("mood", mood);
+    return () => window.removeEventListener("mood", mood);
+  }, [auto, active, prefs]);
   async function start(p) {
     const ticket = ++token.current;
     update("loading");
@@ -177,6 +185,14 @@ export default function Soundscape() {
                   ? "播放中 · " + scenes[prefs.id][0]
                   : "選擇情境，調整你喜歡的聲音"}
           </div>
+          <label>
+            <input
+              type="checkbox"
+              checked={auto}
+              onChange={(e) => autoSet(e.target.checked)}
+            />
+            播放時自動配合工作狀態
+          </label>
           {scenes.map(([title, desc, mood], id) => (
             <button
               key={title}

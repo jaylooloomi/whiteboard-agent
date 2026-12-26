@@ -1,6 +1,6 @@
 # 墨流 · Whiteboard Agent
 
-繁體中文的對話式 Excalidraw 白板。React、Vite、Node.js 24、SQLite、IndexedDB。這是單機開發版，請先使用測試資料。
+繁體中文的對話式 Excalidraw 白板。React、Vite、Node.js 24、SQLite、IndexedDB。工作室支援流程分析、版本、共同編輯與開發交付。預設使用本機規則，請先使用測試資料。
 
 ## 本機啟動
 
@@ -27,9 +27,18 @@ npm audit
 
 測試使用記憶體資料庫及迴圈位址，連接埠 3837、3840–3842。模型測試使用本機替身。見 [產品規格](docs/whiteboard.md)、[驗收清單](docs/acceptance.csv)。
 
-## 範圍
+## 工作室
 
-根據 excalidraw-room-mcp 0.8.1（MIT）的公開文件，房間連結授予編輯權。這版採用 Excalidraw API 直接管理私人場景，未接入或實測外部房間。服務端保存整份帶版本的場景，模型先回完整計畫再由瀏覽器分批繪製。沒有 SSE 事件日誌、多人編輯或完整版本還原。請勿將開發伺服器直接公開上網，公網部署前需限制註冊及模型費用、啟用 HTTPS、SECURE_COOKIE=1 並完成備份與安全驗收。
+開啟白板後選取「工作室」，依次嘗試「補完 → 檢查 → 推演 → 外觀 → 交付」。[功能手冊與測試界線](docs/studio.md) 列出模型、辨識、協作與 MCP 的啟用方法。版本會保留最近 100 次成功儲存前的快照。協作者可查看歷史與對話。
+
+若需照片辨識，請安裝 Tesseract 及 Python 3.12，在虛擬環境執行 pip install -r requirements.txt。亦可用容器啟動，內含繁中及英文語料。
+
+```sh
+docker build -t moli-whiteboard .
+docker run --rm -p 127.0.0.1:3000:3000 -v moli-data:/data moli-whiteboard
+```
+
+請勿將開發伺服器直接公開上網。公網部署前需限制註冊及模型費用、啟用 HTTPS、SECURE_COOKIE=1 並完成備份與安全驗收。模型功能會傳送相關圖形、對話與專案記憶。串流模式只接受新增與連線。外部協作房間匯入與傳送預設關閉。
 
 ## 補充驗證
 

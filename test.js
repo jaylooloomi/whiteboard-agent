@@ -6,7 +6,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 const scene = [
   { type: "rectangle", id: "a" },
-  { type: "text", containerId: "a", text: "購物車" },
+  { type: "text", id: "a-text", containerId: "a", text: "購物車" },
   { type: "text", id: "b", text: "付款" },
   {
     type: "arrow",
@@ -332,4 +332,92 @@ test("Layout keeps cycles, avoids overlaps, supports both directions and wraps l
   const l = layout(g);
   assert.equal(l.edges.length, 2);
   assert.ok(l.edges.every((e) => e.points.flat().every(Number.isFinite)));
+});
+import { analyze, documents, compare, palettes, themeScene } from "./studio.js";
+import { mergeBoard } from "./merge.js";
+import { events } from "./intelligence.js";
+test("Versions, private forks, leases for invited users and revocation", async (t) => {
+  const req = await fixture(t);
+  const save = {
+    rev: 0,
+    op: "one",
+    title: "demo",
+    tab: "A",
+    data: { scene, files: {}, chat: [] },
+  };
+  assert.equal((await req("/save", save)).status, 200);
+  assert.equal((await req("/versions", undefined, 2)).status, 404);
+  assert.equal((await req("/share", { tab: "A", user: "b" })).status, 200);
+  assert.equal((await req("/lease", { tab: "B" }, 2)).status, 200);
+  assert.equal((await req("/share", { tab: "B", user: "a" }, 2)).status, 403);
+  assert.equal(
+    (await req("/save", { ...save, tab: "B", rev: 1, op: "two" }, 2)).status,
+    200,
+  );
+  assert.equal((await (await req("/versions")).json()).length, 2);
+  assert.deepEqual((await (await req("/version/1")).json()).scene, scene);
+  assert.ok((await (await req("/fork", { tab: "A", version: 1 })).json()).id);
+  await req("/share", { tab: "A", user: "b", remove: true });
+  assert.equal((await req("", undefined, 2)).status, 404);
+  assert.equal((await req("/save", { ...save, tab: "B" }, 2)).status, 404);
+});
+test("Merge disjoint edits, reject delete vs edit and competing moves", () => {
+  const base = {
+    scene: [
+      { id: "a", versionNonce: 1 },
+      { id: "b", versionNonce: 2 },
+    ],
+    chat: [],
+    title: "doc",
+  };
+  const mine = {
+    ...base,
+    scene: [{ id: "a", versionNonce: 3 }, base.scene[1]],
+  };
+  const other = {
+    ...base,
+    scene: [base.scene[0], { id: "b", versionNonce: 4 }],
+  };
+  const result = mergeBoard(base, mine, other);
+  assert.deepEqual(
+    result.scene.map((e) => e.versionNonce),
+    [3, 4],
+  );
+  assert.equal(compare(base.scene, result.scene).changed.length, 2);
+  assert.equal(mergeBoard(base, mine, { ...base, scene: [] }), null);
+  assert.equal(
+    mergeBoard(base, mine, { ...base, scene: [{ id: "a", versionNonce: 8 }] }),
+    null,
+  );
+});
+test("Cycle with exit does not count as a trap and generated docs reflect paths", () => {
+  const back = {
+    ...scene.at(-1),
+    id: "back",
+    startBinding: { elementId: "b" },
+    endBinding: { elementId: "a" },
+  };
+  const loop = [...scene, back];
+  assert.ok(analyze(loop).issues.some((i) => i.reason.includes("無法抵達")));
+  loop.push(
+    { id: "c", type: "text", text: "完成" },
+    { ...back, id: "out", endBinding: { elementId: "c" } },
+  );
+  assert.equal(
+    analyze(loop).issues.some((i) => i.reason.includes("無法抵達")),
+    false,
+  );
+  assert.ok(documents(loop, "demo")["TEST_PLAN.md"].includes("完成"));
+  assert.equal(Object.keys(palettes).length, 8);
+  for (const key in palettes)
+    assert.deepEqual(graph(themeScene(loop, key)), graph(loop));
+});
+test("SSE decoder handles multibyte text, fragmented events and stop", async () => {
+  const bytes = new TextEncoder().encode(
+    'data: {"choices":[{"delta":{"content":"付款"}}]}\r\n\ndata: [DONE]\n',
+  );
+  const chunks = [];
+  for await (const chunk of events(Array.from(bytes, (x) => Uint8Array.of(x))))
+    chunks.push(chunk);
+  assert.deepEqual(chunks, ["付款"]);
 });

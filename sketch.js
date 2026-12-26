@@ -193,12 +193,12 @@ export function recognize(scene, selection = []) {
   });
   return { nodes, edges, unresolved };
 }
-export function layout({ nodes, edges }, direction = "TB") {
+export function layout({ nodes, edges }, direction = "TB", spacing = 56) {
   const g = new dagre.graphlib.Graph({ multigraph: true });
   g.setGraph({
     rankdir: direction,
-    nodesep: 56,
-    ranksep: 86,
+    nodesep: spacing,
+    ranksep: spacing + 30,
     marginx: 24,
     marginy: 24,
   });

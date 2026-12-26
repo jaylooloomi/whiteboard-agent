@@ -57,14 +57,17 @@ export function apply(scene, actions, layout) {
       });
     out.push(edge);
   }
-  for (let { type, id, from, to, label } of actions) {
+  for (let { type, id, from, to, label, decision } of actions) {
     if (type === "add") {
       if (find(id)) throw Error("重複 ID");
       const parent = from && find(from);
       let x = parent?.x ?? 160,
         y = parent ? parent.y + parent.height + 85 : 100;
-      const width = Math.min(320, Math.max(168, label.length * 20 + 44)),
-        height = 68 + Math.floor(label.length / 14) * 25;
+      const width = Math.min(
+          320,
+          Math.max(decision ? 224 : 168, label.length * 20 + 44),
+        ),
+        height = (decision ? 120 : 68) + Math.floor(label.length / 14) * 25;
       if (layout === "radial" && parent) {
         const left = out.some(
           (e) => e.type === "arrow" && e.startBinding?.elementId === from,
@@ -85,7 +88,7 @@ export function apply(scene, actions, layout) {
         x += width + 56;
       out.push(
         ...make({
-          type: "rectangle",
+          type: decision ? "diamond" : "rectangle",
           id,
           x,
           y,

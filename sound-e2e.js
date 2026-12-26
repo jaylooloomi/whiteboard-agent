@@ -58,14 +58,12 @@ try {
         await p.locator(".sound-option").filter({ hasText: title }).click();
       await wait("播放中 · " + title);
       const state = await p.evaluate(() =>
-        window.tracks
-          .slice(-2)
-          .map((s) => ({
-            playing: s.context.state,
-            loop: s.loop,
-            length: s.buffer.duration,
-            signal: s.buffer.getChannelData(0).some((x) => Math.abs(x) > 0.001),
-          })),
+        window.tracks.slice(-2).map((s) => ({
+          playing: s.context.state,
+          loop: s.loop,
+          length: s.buffer.duration,
+          signal: s.buffer.getChannelData(0).some((x) => Math.abs(x) > 0.001),
+        })),
       );
       assert.equal(state.length, 2);
       state.forEach((t, k) => {
