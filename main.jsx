@@ -1,3 +1,4 @@
+import Soundscape from "./Soundscape";
 import React, { useState as state, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -514,6 +515,7 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
           }}
         />
         <small>{status}</small>
+        <Soundscape />
         <button
           className="primary"
           onClick={() => {

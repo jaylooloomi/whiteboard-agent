@@ -1,0 +1,61 @@
+.soundscape section {
+  position: absolute;
+  z-index: 1000;
+  right: min(3vw, 38px);
+  top: auto;
+  width: min(324px, 83vw);
+  max-height: 70dvh;
+  overflow: auto;
+  padding: 18px;
+  background: white;
+  border: 1px solid #dbe4e0;
+  border-radius: 18px;
+  box-shadow: 0 12px 52px #113b3824;
+  margin-top: 10px;
+}
+.sound-title,
+.soundscape .sound-option,
+.soundscape label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sound-title {
+  font-size: 17px;
+}
+.soundscape [aria-live] {
+  font-size: 13px;
+  color: #506661;
+  margin: 8px 0 14px;
+}
+.soundscape .sound-option {
+  width: 100%;
+  text-align: left;
+  margin: 5px 0;
+  padding: 8px 12px;
+}
+.soundscape button[aria-pressed="true"] {
+  border-color: #167365;
+  background: #eaf8f3;
+}
+.soundscape em {
+  margin-left: 8px;
+  font-style: normal;
+  font-size: 12px;
+  color: #166758;
+}
+.soundscape label {
+  font-size: 14px;
+  margin-top: 12px;
+}
+.workspace header .soundscape input {
+  padding: 0;
+  accent-color: #12695b;
+  cursor: pointer;
+}
+.soundscape output {
+  min-width: 42px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
