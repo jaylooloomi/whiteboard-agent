@@ -214,3 +214,122 @@ test("T04 rewiring and ten moves retain only explicit directions", () => {
     );
   }
 });
+import { recognize, layout, classify } from "./sketch.js";
+test("Contours: noisy closed rectangle, diamond, ellipse, reject open and tiny marks", () => {
+  assert.equal(
+    classify([
+      [3, 4],
+      [98, 0],
+      [102, 62],
+      [0, 56],
+      [4, 6],
+    ]),
+    "rectangle",
+  );
+  assert.equal(
+    classify([
+      [50, 0],
+      [101, 37],
+      [49, 79],
+      [1, 40],
+      [48, 0],
+    ]),
+    "diamond",
+  );
+  assert.equal(
+    classify(
+      Array.from({ length: 33 }, (_, i) => [
+        Math.sin((i * Math.PI) / 16) * 51,
+        Math.cos((i * Math.PI) / 16) * 30,
+      ]),
+    ),
+    "ellipse",
+  );
+  assert.equal(
+    classify([
+      [0, 0],
+      [50, 0],
+      [51, 70],
+    ]),
+    null,
+  );
+  assert.equal(
+    classify([
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+      [0, 0],
+    ]),
+    null,
+  );
+});
+const sketch = [
+  { type: "rectangle", x: 0, y: 0, width: 100, height: 60, id: "a" },
+  {
+    type: "text",
+    x: 15,
+    y: 20,
+    width: 70,
+    height: 20,
+    text: "下單",
+    id: "txt",
+  },
+  { type: "ellipse", x: 250, y: 0, width: 110, height: 60, id: "b" },
+  {
+    type: "arrow",
+    id: "link",
+    x: 107,
+    y: 30,
+    points: [
+      [0, 0],
+      [134, 0],
+    ],
+    startArrowhead: "arrow",
+  },
+];
+test("Native direction, labels, explicit bindings, scoped recognition, idempotence", () => {
+  const data = recognize(sketch);
+  assert.equal(data.nodes[0].label, "下單");
+  assert.equal(data.edges[0].from, "b");
+  assert.equal(data.edges[0].to, "a");
+  const remote = structuredClone(sketch);
+  Object.assign(remote[3], {
+    x: 400,
+    startBinding: { elementId: "a" },
+    endBinding: { elementId: "b" },
+  });
+  assert.deepEqual(recognize(remote), data);
+  assert.equal(recognize(sketch, ["a"]).nodes.length, 1);
+  assert.equal(
+    recognize([
+      ...sketch,
+      { ...sketch[0], id: "copy", customData: { flowCopy: true } },
+    ]).nodes.length,
+    2,
+  );
+});
+test("Do not connect distant strokes or infer from proximity alone", () => {
+  const input = sketch.slice(0, 3);
+  assert.equal(recognize(input).edges.length, 0);
+  const plan = recognize([...input, { ...sketch[3], y: 300 }]);
+  assert.equal(plan.edges.length, 0);
+  assert.equal(plan.unresolved, 1);
+});
+test("Layout keeps cycles, avoids overlaps, supports both directions and wraps labels", () => {
+  const g = recognize(sketch);
+  g.nodes[0].label = "很長的中文說明".repeat(8);
+  for (const dir of ["LR", "TB"]) {
+    const [a, b] = layout(g, dir).nodes;
+    assert.ok(a.lines.length > 1);
+    assert.ok(
+      dir === "LR"
+        ? a.x - b.x > (a.width + b.width) / 2
+        : a.y - b.y > (a.height + b.height) / 2,
+    );
+  }
+  g.edges.push({ from: "a", to: "b", id: "back", label: "重試" });
+  const l = layout(g);
+  assert.equal(l.edges.length, 2);
+  assert.ok(l.edges.every((e) => e.points.flat().every(Number.isFinite)));
+});

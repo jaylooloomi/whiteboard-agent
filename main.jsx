@@ -10,6 +10,8 @@ import "./style.css";
 import { set, get, del } from "idb-keyval";
 import { graph } from "./graph";
 import { apply } from "./scene";
+import { recognize } from "./sketch";
+import Draft, { materialize } from "./Draft";
 const uid = () => crypto.randomUUID();
 async function api(url, body, signal) {
   const r = await fetch(
@@ -159,6 +161,7 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
     [chat, C] = state(data.chat),
     [scene, S] = state(data.scene),
     [outline, O] = state(false),
+    [draft, showDraft] = state(false),
     [selected, L] = state([]),
     [q, Q] = state(""),
     [mode, M] = state("auto"),
@@ -362,12 +365,60 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
     S((r.scene = s));
     changed();
   }
+  useEffect(() => {
+    if (
+      draft ||
+      lock ||
+      busy ||
+      hidden ||
+      q ||
+      r.previewed ||
+      scene.at(-1)?.type !== "freedraw"
+    )
+      return;
+    const timer = setTimeout(() => {
+      const g = recognize(scene);
+      if (g.nodes.length >= 2 && g.edges.length) {
+        r.previewed = true;
+        showDraft(true);
+      }
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [scene, draft, lock, busy, hidden, q]);
+  function commitFlow(flow, source) {
+    if (r.lock || busy || source !== r.scene)
+      return E("草稿已改動，請等待最新預覽");
+    try {
+      const copy = materialize(flow, r.scene);
+      r.previewed = true;
+      r.api.setActiveTool({ type: "selection" });
+      const run = uid(),
+        after = [...r.scene, ...copy];
+      r.manual = false;
+      r.undo.push({ before: r.scene, after, run });
+      r.redo = [];
+      display(after);
+      r.api.scrollToContent(copy, { fitToContent: true, maxZoom: 1 });
+      say("agent", "已建立流程圖副本，原稿保留在左方。", run);
+      showDraft(false);
+      O(false);
+      E("");
+    } catch {
+      E("無法整理，請檢查草稿連線。");
+    }
+  }
   async function send() {
     if (!q.trim() || busy || r.lock) return;
+    if (/整理草稿|整理成流程圖|美化流程圖/.test(q)) {
+      showDraft(true);
+      Q("");
+      return;
+    }
     if (!navigator.onLine) return E("離線時仍可手動編輯，連線後再送出");
     if (scope && !selected.length) return E("請先選取圖形");
     E("");
     O(false);
+    showDraft(false);
     U("理解中");
     Q("");
     const control = (r.control = new AbortController()),
@@ -463,6 +514,15 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
           }}
         />
         <small>{status}</small>
+        <button
+          className="primary"
+          onClick={() => {
+            D(false);
+            showDraft(true);
+          }}
+        >
+          ✦ 整理草稿
+        </button>
         <button disabled={lock || !!busy} onClick={() => history()}>
           ↶ 復原
         </button>
@@ -477,21 +537,36 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
           <aside>
             <nav>
               <button
-                className={!outline ? "active" : ""}
-                onClick={() => O(false)}
+                className={!draft && !outline ? "active" : ""}
+                onClick={() => {
+                  r.previewed = true;
+                  showDraft(false);
+                  O(false);
+                }}
               >
                 對話
               </button>
               <button
-                className={outline ? "active" : ""}
-                onClick={() => O(true)}
+                className={!draft && outline ? "active" : ""}
+                onClick={() => {
+                  r.previewed = true;
+                  showDraft(false);
+                  O(true);
+                }}
               >
                 畫布大綱
               </button>
               <small>{model || "本機規則"}</small>
             </nav>
             <div className="scroll" ref={box}>
-              {outline ? (
+              {draft ? (
+                <Draft
+                  scene={scene}
+                  selected={selected}
+                  commit={commitFlow}
+                  disabled={lock || !!busy}
+                />
+              ) : outline ? (
                 <>
                   {g.nodes.map((n) => (
                     <button
@@ -549,43 +624,45 @@ function Editor({ id, url, tab, data, readonly, model, close }) {
                 版本衝突，匯出本機草稿
               </button>
             )}
-            <footer>
-              <textarea
-                placeholder="描述你想畫的內容…"
-                disabled={lock || !!busy}
-                value={q}
-                onChange={(e) => Q(e.target.value)}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
-                    e.preventDefault();
-                    send();
-                  }
-                }}
-              />
-              <select
-                aria-label="模式"
-                value={mode}
-                onChange={(e) => M(e.target.value)}
-              >
-                <option value="auto">自動</option>
-                <option value="talk">只討論</option>
-                <option value="edit">改圖</option>
-              </select>
-              <button onClick={() => P(!scope)}>
-                {scope ? "選取" : "全圖"}
-              </button>
-              <button
-                className="primary right"
-                disabled={lock}
-                onClick={() => (busy ? r.control.abort() : send())}
-              >
-                {busy ? "停止" : "送出 ↑"}
-              </button>
-            </footer>
+            {!draft && (
+              <footer>
+                <textarea
+                  placeholder="描述你想畫的內容…"
+                  disabled={lock || !!busy}
+                  value={q}
+                  onChange={(e) => Q(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                />
+                <select
+                  aria-label="模式"
+                  value={mode}
+                  onChange={(e) => M(e.target.value)}
+                >
+                  <option value="auto">自動</option>
+                  <option value="talk">只討論</option>
+                  <option value="edit">改圖</option>
+                </select>
+                <button onClick={() => P(!scope)}>
+                  {scope ? "選取" : "全圖"}
+                </button>
+                <button
+                  className="primary right"
+                  disabled={lock}
+                  onClick={() => (busy ? r.control.abort() : send())}
+                >
+                  {busy ? "停止" : "送出 ↑"}
+                </button>
+              </footer>
+            )}
           </aside>
         )}
         <div className="canvas">
