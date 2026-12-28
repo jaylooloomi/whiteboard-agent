@@ -13,7 +13,10 @@
     "studio": "node studio-e2e.js",
     "room": "node room.test.js",
     "vision": "python3 vision.test.py",
-    "check": "npm run build && npm test && npm run room && npm run vision && npm run studio && npm run draft && npm run sound && npm run e2e && node quality.js",
+    "check": "npm run build && npm test && npm run room && npm run vision && npm run studio && npm run touch && npm run draft && npm run sound && npm run e2e && node quality.js",
+    "touch": "node android-e2e.js --emulate",
+    "android": "node android-e2e.js",
+    "panel": "python3 panel-e2e.py",
     "model": "node model-e2e.js"
   },
   "repository": {

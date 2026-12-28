@@ -1,13 +1,15 @@
 // Connect only to an explicitly USB-authorized phone. Use an isolated in-memory server.
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chromium } from "playwright";
+import { chromium, devices } from "playwright";
 import assert from "node:assert/strict";
 const adb = (...args) =>
   execFileSync("adb", ["-d", ...args], { encoding: "utf8" }).trim();
 const prop = (k) => adb("shell", "getprop", k);
-assert.notEqual(prop("ro.kernel.qemu"), "1", "Use a physical USB device");
-const model = prop("ro.product.model");
+const emulate = process.argv.includes("--emulate");
+if (!emulate)
+  assert.notEqual(prop("ro.kernel.qemu"), "1", "Use a physical USB device");
+const model = emulate ? "Pixel 7" : prop("ro.product.model");
 const child = spawn(process.execPath, ["server.js"], {
   env: {
     ...process.env,
@@ -25,11 +27,19 @@ let browser,
   reverse = false;
 try {
   await once(child.stdout, "data");
-  adb("reverse", "--no-rebind", "tcp:3878", "tcp:3878");
-  reverse = true;
-  port = adb("forward", "tcp:0", "localabstract:chrome_devtools_remote");
-  browser = await chromium.connectOverCDP("http://127.0.0.1:" + port);
-  page = await browser.contexts()[0].newPage();
+  if (emulate) {
+    browser = await chromium.launch({
+      executablePath: process.env.CHROME || "/usr/bin/chromium",
+      args: ["--no-sandbox"],
+    });
+    page = await browser.newPage(devices[model]);
+  } else {
+    adb("reverse", "--no-rebind", "tcp:3878", "tcp:3878");
+    reverse = true;
+    port = adb("forward", "tcp:0", "localabstract:chrome_devtools_remote");
+    browser = await chromium.connectOverCDP("http://127.0.0.1:" + port);
+    page = await browser.contexts()[0].newPage();
+  }
   await page.goto("http://127.0.0.1:3878");
   assert.ok(await page.evaluate(() => navigator.maxTouchPoints > 0));
   const tap = async (text) => {
@@ -63,7 +73,11 @@ try {
   await page
     .getByText("「付款」缺少替代路徑，請模擬逾時或拒絕。", { exact: true })
     .waitFor();
-  console.log("Android USB passed", model, browser.version());
+  console.log(
+    emulate ? "Touch emulation passed" : "Android USB passed",
+    model,
+    browser.version(),
+  );
 } finally {
   child.kill();
   await page?.close().catch(() => {});

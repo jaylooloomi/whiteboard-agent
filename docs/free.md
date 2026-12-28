@@ -56,3 +56,26 @@ docker run -d --name moli-private --restart unless-stopped -p 127.0.0.1:3860:300
 [GitHub Models](https://docs.github.com/en/billing/concepts/product-billing/github-models) 已退役。[Groq Free Plan](https://console.groq.com/docs/rate-limits) 提供限量推論。若選擇外部傳輸，確認帳號維持 Free Plan，用 Secrets 設定 OPENAI_API_KEY，OPENAI_BASE_URL 設為 https://api.groq.com/openai/v1，OPENAI_MODEL 可選 openai/gpt-oss-20b，關閉 MOLI_COMPACT 並清空本機專用模型清單。先用合成資料檢查六次審查、回傳格式及限流。不要把 GitHub 權杖用作模型金鑰。尚未對此服務發出推論請求。
 
 下載開發套件，解壓到乾淨目錄。node publish.mjs owner/name 僅預覽。經帳號持有人確認後再加 --create --issues 建立私人庫與議題。重跑只加 --issues，依標題略過既有議題。離線驗收以本機 Git 裸庫和模擬 gh 測得九個範例議題，重跑無新增。實際授權和 GitHub API 仍需另外驗收。
+
+## 7. 本機五模型與觸控回歸測試
+
+在已安裝前端套件和 Chromium 的開發機上執行 npm run build。若 Chromium 不在 /usr/bin/chromium，將 CHROME 設為執行檔路徑。
+
+- npm run touch 使用 Chromium 的 Pixel 7 設定及觸控事件，已加入 npm run check。
+- npm run android 使用實體 USB 裝置，無法連線時會失敗，不會自動改用模擬裝置。
+- npm run panel 需要 Python 3.11 以上、llama-cpp-python[server]==0.3.16 及五份可用 ChatML 輸入的本機 GGUF 權重。模型不隨專案發佈。請依各模型授權取得權重。測試期間保留本機埠 3889、3890。
+
+以下路徑以目前目錄已有五份 Q4_K_M 模型為例，依產品、架構、體驗、QA、反方排序。第一份也負責串流、補完及統整。
+
+```sh
+npm run panel -- \
+  qwen2.5-0.5b-instruct-q4_k_m.gguf \
+  qwen2.5-coder-0.5b-instruct-q4_k_m.gguf \
+  SmolLM2-360M-Instruct-Q4_K_M.gguf \
+  SmolLM2-135M-Instruct-Q4_K_M.gguf \
+  qwen2.5-1.5b-instruct-q4_k_m.gguf
+```
+
+測試先檢查 GGUF 檔頭與 SHA-256，拒絕內容相同的檔案。啟動只監聽本機的 llama.cpp，核對模型清單後，透過瀏覽器輸入合成流程，檢查串流順序、補完預覽、五個角色的模型代號、回覆非空及統整結果。模型依序載入，測試結束時關閉服務。檔案雜湊只能區分檔案內容，無法證實訓練來源。回覆非空也不保證建議正確或繁中品質。
+
+本次用上述五份權重依序實測，五角色及統整皆有回覆，六次請求合計 24.049 秒，未計模型服務啟動、畫圖與補完。此為單次測量。檔案 SHA-256 前 12 碼依序為 74a4da8c9fdb、1d9614638d18、2fa3f013dcdd、2e8040ceae78、6a1a2eb6d156。
