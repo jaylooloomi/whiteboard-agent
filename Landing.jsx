@@ -233,12 +233,19 @@ const faq = [
 function Brand() {
   return (
     <a href="#top" className="ink-brand">
-      <img src="/ink.svg" width="38" height="38" alt="" />
+      <img
+        src={import.meta.env.BASE_URL + "ink.svg"}
+        width="38"
+        height="38"
+        alt=""
+      />
       墨流
     </a>
   );
 }
 export default function Landing({ authenticate }) {
+  const repo = "https://github.com/jaylooloomi/whiteboard-agent";
+  const guide = repo + "#本機啟動";
   const [index, setIndex] = useState(0),
     [run, rerun] = useState(0),
     [register, mode] = useState(false),
@@ -271,12 +278,26 @@ export default function Landing({ authenticate }) {
             <a href="#examples">圖表示範</a>
             <a href="#questions">常見問題</a>
           </div>
-          <button className="ink-plain" onClick={() => account(false)}>
-            登入
-          </button>
-          <button className="ink-btn" onClick={() => account(true)}>
-            免費開始 <Icon name="arrow" size={17} />
-          </button>
+          {authenticate ? (
+            <>
+              {" "}
+              <button className="ink-plain" onClick={() => account(false)}>
+                登入
+              </button>
+              <button className="ink-btn" onClick={() => account(true)}>
+                免費開始 <Icon name="arrow" size={17} />
+              </button>
+            </>
+          ) : (
+            <>
+              <a className="ink-source" href={repo}>
+                GitHub
+              </a>
+              <a className="ink-btn" href={guide}>
+                安裝指南 <Icon name="arrow" size={17} />
+              </a>
+            </>
+          )}
           <button
             className="ink-menu"
             aria-label="選單"
@@ -316,9 +337,15 @@ export default function Landing({ authenticate }) {
             在同一張白板上，和夥伴一起編輯、推演與分享。
           </p>
           <div className="ink-actions">
-            <button className="ink-btn" onClick={() => account(true)}>
-              開始畫圖 <Icon name="arrow" />
-            </button>
+            {authenticate ? (
+              <button className="ink-btn" onClick={() => account(true)}>
+                開始畫圖 <Icon name="arrow" />
+              </button>
+            ) : (
+              <a className="ink-btn" href={guide}>
+                免費在本機使用 <Icon name="arrow" />
+              </a>
+            )}
             <button
               className="ink-watch"
               onClick={() => {
@@ -384,6 +411,18 @@ export default function Landing({ authenticate }) {
       <section id="questions" className="ink-wrap ink-faq">
         <h2>常見問題</h2>
         <div>
+          {!authenticate && (
+            <details>
+              <summary>如何開始使用完整白板？</summary>
+              <p>
+                這裡提供互動圖表示範。請依照{" "}
+                <a href={guide}>
+                  <u>安裝指南</u>
+                </a>{" "}
+                在自己的電腦啟動墨流，再註冊帳號、建立白板。此展示頁不會收集帳號或密碼。
+              </p>
+            </details>
+          )}
           {faq.map(([q, a]) => (
             <details key={q}>
               <summary>{q}</summary>
@@ -396,82 +435,84 @@ export default function Landing({ authenticate }) {
         <Brand />
         <a href="#top">回到頂端 ↑</a>
       </div>
-      <dialog
-        ref={dialog}
-        aria-labelledby="ink-auth"
-        onCancel={(e) => {
-          if (busy) e.preventDefault();
-        }}
-      >
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (busy) return;
-            wait(true);
-            fail("");
-            try {
-              await authenticate({
-                ...Object.fromEntries(new FormData(e.currentTarget)),
-                register,
-              });
-            } catch (err) {
-              fail(
-                err.status === 409 ? "帳號已存在，請改用登入。" : err.message,
-              );
-            } finally {
-              wait(false);
-            }
+      {authenticate && (
+        <dialog
+          ref={dialog}
+          aria-labelledby="ink-auth"
+          onCancel={(e) => {
+            if (busy) e.preventDefault();
           }}
         >
-          <button
-            className="ink-close"
-            type="button"
-            aria-label="關閉"
-            disabled={busy}
-            onClick={() => dialog.current.close()}
-          >
-            <Icon name="close" />
-          </button>
-          <img src="/ink.svg" width="42" alt="" />
-          <h2 id="ink-auth">{register ? "建立墨流帳號" : "登入墨流"}</h2>
-          <label>
-            帳號
-            <input
-              required
-              name="name"
-              autoComplete="username"
-              maxLength={60}
-              placeholder="輸入帳號"
-            />
-          </label>
-          <label>
-            密碼
-            <input
-              name="password"
-              required
-              type="password"
-              minLength={8}
-              autoComplete={register ? "new-password" : "current-password"}
-              placeholder="至少 8 碼"
-            />
-          </label>
-          {error && <p role="alert">{error}</p>}
-          <button className="ink-btn" disabled={busy}>
-            {busy ? "處理中…" : register ? "註冊" : "登入"}
-          </button>
-          <button
-            className="ink-switch"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              mode(!register);
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (busy) return;
+              wait(true);
               fail("");
+              try {
+                await authenticate({
+                  ...Object.fromEntries(new FormData(e.currentTarget)),
+                  register,
+                });
+              } catch (err) {
+                fail(
+                  err.status === 409 ? "帳號已存在，請改用登入。" : err.message,
+                );
+              } finally {
+                wait(false);
+              }
             }}
           >
-            {register ? "已有帳號？前往登入" : "還沒有帳號？免費註冊"}
-          </button>
-        </form>
-      </dialog>
+            <button
+              className="ink-close"
+              type="button"
+              aria-label="關閉"
+              disabled={busy}
+              onClick={() => dialog.current.close()}
+            >
+              <Icon name="close" />
+            </button>
+            <img src={import.meta.env.BASE_URL + "ink.svg"} width="42" alt="" />
+            <h2 id="ink-auth">{register ? "建立墨流帳號" : "登入墨流"}</h2>
+            <label>
+              帳號
+              <input
+                required
+                name="name"
+                autoComplete="username"
+                maxLength={60}
+                placeholder="輸入帳號"
+              />
+            </label>
+            <label>
+              密碼
+              <input
+                name="password"
+                required
+                type="password"
+                minLength={8}
+                autoComplete={register ? "new-password" : "current-password"}
+                placeholder="至少 8 碼"
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <button className="ink-btn" disabled={busy}>
+              {busy ? "處理中…" : register ? "註冊" : "登入"}
+            </button>
+            <button
+              className="ink-switch"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                mode(!register);
+                fail("");
+              }}
+            >
+              {register ? "已有帳號？前往登入" : "還沒有帳號？免費註冊"}
+            </button>
+          </form>
+        </dialog>
+      )}
     </main>
   );
 }

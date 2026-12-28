@@ -1,5 +1,7 @@
 # 墨流 · Whiteboard Agent
 
+[公開首頁與互動示範](https://jaylooloomi.github.io/whiteboard-agent/) · [本機啟動](#本機啟動)
+
 [免費方案、私人部署與驗收步驟](docs/free.md)
 
 繁體中文的對話式 Excalidraw 白板。React、Vite、Node.js 24、SQLite、IndexedDB。工作室支援流程分析、版本、共同編輯與開發交付。預設使用本機規則，請先使用測試資料。
@@ -62,3 +64,9 @@ docker run --rm -p 127.0.0.1:3000:3000 -v moli-data:/data moli-whiteboard
 在白板頂欄選「♪ 音景」，選擇情境並按播放。配樂與環境音可分別調整，任一滑桿歸零即可單聽另一軌。瀏覽器記住音景和音量，開啟白板時不會自動播放。離開編輯器會停止並釋放音訊。
 
 內含五組原創純音樂及環境音，使用 Web Audio API 解碼本機 Ogg Opus 檔案。使用支援此格式的現代瀏覽器。選曲與評分見 [音景評選](docs/soundscapes.md)。建置後以 `npm run sound` 在 Chromium 驗證播放。
+
+## GitHub Pages
+
+公開首頁與應用程式共用 Landing.jsx。執行 `npm run test:pages` 可建置並測試靜態首頁，若 Chromium 位於其他路徑請設定 CHROME。以 `node pages-e2e.js https://jaylooloomi.github.io/whiteboard-agent/` 可驗證線上版本。
+
+GitHub Pages 從 gh-pages 分支根目錄發布。更新時僅將 dist-pages/ 的內容（包含 .nojekyll）同步至該分支。main 更新不會自動發布。公開站只提供圖表示範與安裝說明，不連線到私人服務。

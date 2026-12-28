@@ -551,3 +551,27 @@
     text-wrap: balance;
   }
 }
+.ink a.ink-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.ink-source {
+  padding: 10px;
+  font-weight: 600;
+}
+@media (max-width: 540px) {
+  .ink a.ink-btn {
+    font-size: 14px;
+    padding: 10px;
+  }
+  .ink-source {
+    font-size: 14px;
+    padding: 6px;
+  }
+  .ink-actions a.ink-btn {
+    min-height: 48px;
+  }
+}

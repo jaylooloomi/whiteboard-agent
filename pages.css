@@ -1,0 +1,9 @@
+body {
+  font: 15px/1.55 system-ui;
+}
+button {
+  color: inherit;
+  font: inherit;
+  border-radius: 10px;
+  cursor: pointer;
+}
