@@ -35,9 +35,40 @@ try {
     const watch = (s) => txt(s).waitFor();
     try {
       await p.goto("http://127.0.0.1:3859");
+      await watch("開始畫圖");
+      for (const width of [320, 390, 900, 1440]) {
+        await p.setViewportSize({ width, height: 900 });
+        assert.ok(
+          await p.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          "Landing overflow at " + width,
+        );
+      }
+      await click("看下一個示範");
+      await watch("週末旅行");
+      await click("架構圖");
+      await watch("API 服務");
+      await click("流程圖");
+      await watch("顧客點餐");
+      await click("開始使用需要 API 金鑰嗎？");
+      await p.locator("details[open] p").waitFor();
+      await click("開始畫圖");
+      await p.keyboard.press("Escape");
+      await p.locator("dialog").waitFor({ state: "hidden" });
+      await p.getByRole("button", { name: "免費開始" }).click();
       await p.locator("[name=name]").fill(browserType.name());
       await p.locator("[name=password]").fill("test12345");
       await click("註冊");
+      await click("登出");
+      await click("登入");
+      const form = p.locator("dialog form");
+      await form.locator("[name=name]").fill(browserType.name());
+      await form.locator("[name=password]").fill("incorrect-pass");
+      await form.getByRole("button", { name: "登入", exact: true }).click();
+      await form.getByRole("alert").waitFor();
+      await form.locator("[name=password]").fill("test12345");
+      await form.getByRole("button", { name: "登入", exact: true }).click();
       await click("＋ 新增白板");
       await p.locator("canvas").first().waitFor();
       await p.locator("footer textarea").fill("購物車 → 付款 → 登入");
@@ -91,6 +122,7 @@ try {
       if (browserType === chromium) {
         const peer = await browser.newPage();
         await peer.goto(p.url());
+        await peer.getByRole("button", { name: "免費開始" }).click();
         await peer.locator("[name=name]").fill("guest");
         await peer.locator("[name=password]").fill("test12345");
         await peer.getByText("註冊", { exact: true }).click();

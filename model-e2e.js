@@ -29,6 +29,7 @@ try {
   p.setDefaultTimeout(180000);
   const btn = (t) => p.getByText(t, { exact: true }).first();
   await p.goto("http://127.0.0.1:3890");
+  await p.getByRole("button", { name: "免費開始" }).click();
   await p.locator("[name=name]").fill("local");
   await p.locator("[name=password]").fill("localtest");
   await btn("註冊").click();

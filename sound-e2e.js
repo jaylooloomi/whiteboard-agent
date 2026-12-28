@@ -39,6 +39,7 @@ try {
   });
   try {
     await p.goto("http://127.0.0.1:3857");
+    await p.getByRole("button", { name: "免費開始" }).click();
     await p.locator("[name=name]").fill("test");
     await p.locator("[name=password]").fill("test12345");
     await click("註冊");
