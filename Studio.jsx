@@ -9,6 +9,7 @@ import {
 import { layout } from "./sketch";
 import { Preview, materialize } from "./Draft";
 import {
+  offlineReview,
   analyze,
   suggest,
   compare,
@@ -552,7 +553,12 @@ export default function Studio({
       ))}
     </select>
   );
-  const review = reviews.length ? reviews : a.issues;
+  const [offline, setOffline] = useState(false);
+  const review = offline
+    ? offlineReview(a)
+    : reviews.length
+      ? reviews
+      : a.issues;
   return (
     <aside className="studio" onKeyDown={(e) => e.stopPropagation()}>
       <div className="stitle">
@@ -686,12 +692,22 @@ export default function Studio({
               {a.starts.length} 個入口 · {a.exits.length} 個終點 ·{" "}
               {a.cases.length} 條可檢查路徑
             </p>
+            <button
+              disabled={!a.nodes.length}
+              onClick={() => {
+                E([]);
+                setOffline(!offline);
+              }}
+            >
+              {offline ? "返回流程檢查" : "離線五角色檢查"}
+            </button>
             {model && (
               <button
                 disabled={locked}
                 onClick={() =>
                   execute(async () => {
                     await flush();
+                    setOffline(false);
                     M("五個角色審查中…");
                     E(await post("review"));
                     M("已整合角色意見");
@@ -712,7 +728,9 @@ export default function Studio({
             {review.map((item, i) => (
               <article key={i}>
                 <b>
-                  {item.role}　{item.id && a.name(item.id)}
+                  {item.role}
+                  {item.model && " · " + item.model}　
+                  {item.id && a.name(item.id)}
                 </b>
                 <p>{item.reason}</p>
                 {item.id && (

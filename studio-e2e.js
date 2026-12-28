@@ -47,6 +47,9 @@ try {
       await click("工作室");
       await click("檢查");
       await watch("請確認失敗或不足時的處理方式");
+      await click("離線五角色檢查");
+      await watch("「付款」缺少替代路徑，請模擬逾時或拒絕。");
+      await click("返回流程檢查");
       await click("補完");
       await watch("接受建議");
       await p.locator(".ghostLayer").waitFor();
@@ -61,7 +64,14 @@ try {
         const animation = p.waitForEvent("download");
         await p.getByLabel("速度").selectOption("4");
         await click("匯出路徑動畫");
-        if (process.env.SHOTS) await (await animation).saveAs(process.env.SHOTS + "/flow." + (await animation).suggestedFilename().split(".").pop());
+        if (process.env.SHOTS)
+          await (
+            await animation
+          ).saveAs(
+            process.env.SHOTS +
+              "/flow." +
+              (await animation).suggestedFilename().split(".").pop(),
+          );
         assert.ok(readFileSync(await (await animation).path()).length > 500);
       }
       await click("外觀");
@@ -106,7 +116,8 @@ try {
         if (fmt === "PDF") assert.equal(buf.toString("ascii", 0, 4), "%PDF");
         if (fmt === "SPEC") assert.ok(buf.toString().includes("測試記憶"));
         if (fmt.endsWith("ZIP")) {
-          if (process.env.SHOTS && browserType === chromium) writeFileSync(process.env.SHOTS + "/whiteboard-example.zip", buf);
+          if (process.env.SHOTS && browserType === chromium)
+            writeFileSync(process.env.SHOTS + "/whiteboard-example.zip", buf);
           const zip = await JSZip.loadAsync(buf);
           assert.ok(
             zip.file("AGENTS.md") &&

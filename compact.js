@@ -1,3 +1,4 @@
+import { local } from "./graph.js";
 // Opt-in llama.cpp profile. The model supplies labels only. The host owns IDs and bindings.
 import { events } from "./events.js";
 import { randomUUID } from "node:crypto";
@@ -57,6 +58,10 @@ export async function* steps(q, signal) {
     throw Error("Invalid step list");
 }
 export async function* compactActions(q, g, signal, selected = []) {
+  if (/→|->/.test(q)) {
+    yield* local(q, g, selected, "edit").actions;
+    return;
+  }
   const source =
     g.nodes.find((n) => selected.includes(n.id)) ||
     g.nodes.find((n) => q.includes(n.label) || q.split(/\s/).includes(n.id));

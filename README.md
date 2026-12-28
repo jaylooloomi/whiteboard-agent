@@ -1,5 +1,7 @@
 # 墨流 · Whiteboard Agent
 
+[免費方案、私人部署與驗收步驟](docs/free.md)
+
 繁體中文的對話式 Excalidraw 白板。React、Vite、Node.js 24、SQLite、IndexedDB。工作室支援流程分析、版本、共同編輯與開發交付。預設使用本機規則，請先使用測試資料。
 
 ## 本機啟動

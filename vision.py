@@ -8,10 +8,10 @@ cv.setNumThreads(1)
 image=cv.imdecode(np.frombuffer(sys.stdin.buffer.read(),np.uint8),cv.IMREAD_GRAYSCALE)
 if image is None:raise ValueError('invalid image')
 lang=os.getenv("OCR_LANG","eng")
-def read(img,mode=6):
+def read(img,mode=6,language=lang):
     if img.size==0:return ""
     png=cv.imencode('.png',cv.copyMakeBorder(img,10,10,10,10,cv.BORDER_CONSTANT,value=255))[1]
-    p=subprocess.run(['tesseract','stdin','stdout','-l',lang,'--psm',str(mode)],input=png.tobytes(),stdout=subprocess.PIPE,timeout=8,check=True)
+    p=subprocess.run(['tesseract','stdin','stdout','-l',language,'--psm',str(mode)],input=png.tobytes(),stdout=subprocess.PIPE,timeout=8,check=True)
     return p.stdout.decode().strip()[:2000]
 if 'text' in sys.argv:
     candidates=[read(image)]
@@ -19,6 +19,15 @@ if 'text' in sys.argv:
         small=cv.resize(image,None,fx=.5,fy=.5,interpolation=cv.INTER_AREA)
         candidates.extend([read(small),read(small,8)])
     unique=list(dict.fromkeys(filter(None,candidates)))
+    # Mixed-language packs can mistake digits for ideographs. Require a second
+    # OCR pass to corroborate a candidate before promoting it.
+    if "eng" in lang.split("+") and lang!="eng" and min(image.shape)>24 and any(x.isdecimal() for x in unique):
+        numeric=read(small,8,"eng")
+        if numeric.isdecimal() and numeric in unique:
+            unique.sort(key=lambda x: x!=numeric)
+    # Prefer an uninterrupted digit reading only for numeric-only single lines.
+    if unique and all(x.replace(" ","").isdecimal() for x in unique):
+        unique.sort(key=lambda x: (" " in x, -candidates.count(x)))
     print(json.dumps(dict(text=unique[0] if unique else "",alternatives=unique[1:])))
     sys.exit()
 _,mask=cv.threshold(image,0,255,cv.THRESH_BINARY_INV+cv.THRESH_OTSU)

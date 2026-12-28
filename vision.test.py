@@ -16,4 +16,4 @@ for path in [[[36,48],[69,24],[63,131]],[[137,48],[149,26],[196,20],[218,42],[21
  cv.polylines(img,[np.array(path)],False,0,8,cv.LINE_AA)
 result=run(img,'text')
 print('Synthetic ink',result)
-assert '123' in [result['text'],*result['alternatives']]
+assert result['text']=='123'

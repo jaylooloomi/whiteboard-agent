@@ -249,3 +249,62 @@ export function documents(scene, title, memory = "") {
     "tasks.json": JSON.stringify(tasks, null, 2),
   };
 }
+
+// Each role inspects a different property of the current directed graph.
+export function offlineReview(a) {
+  const entry = a.starts[0],
+    exit = a.exits[0];
+  const branch = a.nodes.find((n) => a.next(n.id).length > 1);
+  const orphan = a.nodes.find(
+    (n) => !a.next(n.id).length && !a.prev(n.id).length,
+  );
+  const risk = a.nodes.find(
+    (n) => /付款|登入|驗證|庫存|送出/.test(n.label) && a.next(n.id).length < 2,
+  );
+  const labels = a.exits
+    .slice(0, 4)
+    .map((n) => n.label)
+    .join("、");
+  return [
+    {
+      role: "產品",
+      id: exit?.id,
+      reason: exit
+        ? "請為結局「" + labels + "」分別定義成功或失敗的驗收條件。"
+        : "沒有可達的終點，請明訂完成條件。",
+    },
+    {
+      role: "架構",
+      id: orphan?.id || entry?.id,
+      reason: orphan
+        ? "「" + orphan.label + "」未連接，請確認是否屬於主流程。"
+        : "入口共 " + a.starts.length + " 個，請確認各入口的前置資料與權限。",
+    },
+    {
+      role: "體驗",
+      id: branch?.id,
+      reason: branch
+        ? "「" +
+          branch.label +
+          "」有 " +
+          a.next(branch.id).length +
+          " 個分支，請核對選項文字與目的地。"
+        : "請確認使用者中途取消後如何返回。",
+    },
+    {
+      role: "QA",
+      id: entry?.id,
+      reason:
+        "目前列出 " +
+        a.cases.length +
+        " 條測試路徑。請在推演逐條確認預期終點與重試上限。",
+    },
+    {
+      role: "反方",
+      id: risk?.id,
+      reason: risk
+        ? "「" + risk.label + "」缺少替代路徑，請模擬逾時或拒絕。"
+        : "請模擬重複送出，檢查是否會產生兩次結果。",
+    },
+  ];
+}

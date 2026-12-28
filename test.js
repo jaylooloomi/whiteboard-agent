@@ -82,6 +82,8 @@ async function fixture(t, model = false) {
       DB: ":memory:",
       PORT: port,
       OPENAI_API_KEY: model ? "fake" : "",
+      MOLI_REVIEW_MODELS: "product,arch,ux,qa,critic",
+      OPENAI_MODEL: "summary",
       OPENAI_BASE_URL: "http://127.0.0.1:3842",
     },
     stdio: ["ignore", "pipe", "inherit"],
@@ -420,4 +422,55 @@ test("SSE decoder handles multibyte text, fragmented events and stop", async () 
   for await (const chunk of events(Array.from(bytes, (x) => Uint8Array.of(x))))
     chunks.push(chunk);
   assert.deepEqual(chunks, ["付款"]);
+});
+
+test("compact flow retains both branches, join and retry without inference", async () => {
+  const { compactActions } = await import("./compact.js");
+  const actions = await Array.fromAsync(
+    compactActions(
+      "登入 → 驗證 → 成功 → 完成；驗證 → 失敗 → 重試 → 驗證；失敗 → 完成",
+      { nodes: [], edges: [] },
+    ),
+  );
+  const n = Object.fromEntries(
+    actions.filter((x) => x.type === "add").map((x) => [x.id, x.label]),
+  );
+  assert.equal(Object.keys(n).length, 6);
+  assert.deepEqual(
+    actions.filter((x) => x.from).map((x) => n[x.from] + "→" + n[x.to || x.id]),
+    [
+      "登入→驗證",
+      "驗證→成功",
+      "成功→完成",
+      "驗證→失敗",
+      "失敗→重試",
+      "重試→驗證",
+      "失敗→完成",
+    ],
+  );
+});
+
+test("five distinct reviewer routes and independent summary model", async (t) => {
+  const calls = [];
+  const mock = createServer(async (req, res) => {
+    let text = "";
+    for await (const chunk of req) text += chunk;
+    const { model } = JSON.parse(text);
+    calls.push(model);
+    res.end(
+      JSON.stringify({
+        choices: [{ message: { content: model + " feedback" } }],
+      }),
+    );
+  });
+  mock.listen(3842, "127.0.0.1");
+  t.after(() => mock.close());
+  const request = await fixture(t, true);
+  const results = await (await request("/review", { tab: "a" })).json();
+  assert.deepEqual(calls, ["product", "arch", "ux", "qa", "critic", "summary"]);
+  assert.deepEqual(
+    results.slice(0, 5).map((x) => x.model),
+    calls.slice(0, 5),
+  );
+  assert.equal(results[5].reason, "summary feedback");
 });
