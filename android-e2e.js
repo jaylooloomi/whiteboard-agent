@@ -60,6 +60,7 @@ try {
       await session.detach();
     }
   };
+  await tap("免費開始");
   await page.locator("[name=name]").fill("phone");
   await page.locator("[name=password]").fill("phone-test");
   await tap("註冊");

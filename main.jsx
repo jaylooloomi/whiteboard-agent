@@ -1,3 +1,4 @@
+import Landing from "./Landing";
 import Studio from "./Studio";
 import { Voice, Timer, streamPlan } from "./extras";
 import { mergeBoard } from "./merge";
@@ -101,67 +102,44 @@ function App() {
       />
     );
   if (home === undefined) return null;
+  if (!home)
+    return (
+      <Landing
+        authenticate={async (values) => {
+          await api("login", values);
+          E("");
+          H(await api("boards"));
+        }}
+      />
+    );
   return (
     <main className="home">
       <section>
         <strong>◩　墨流　/　AI 白板</strong>
-        {home ? (
-          <>
-            <button
-              className="right"
-              onClick={async () => {
-                await api("logout", {});
-                H(null);
-              }}
-            >
-              登出
+        <button
+          className="right"
+          onClick={async () => {
+            await api("logout", {});
+            H(null);
+          }}
+        >
+          登出
+        </button>
+        <h1>我的白板</h1>
+        <button
+          className="primary"
+          onClick={async () => open((await api("boards", {})).id)}
+        >
+          ＋ 新增白板
+        </button>
+        <div className="grid">
+          {home.boards.map((b) => (
+            <button key={b.id} onClick={() => open(b.id)}>
+              {b.title}
+              <small>{new Date(b.updated).toLocaleString()}</small>
             </button>
-            <h1>我的白板</h1>
-            <button
-              className="primary"
-              onClick={async () => open((await api("boards", {})).id)}
-            >
-              ＋ 新增白板
-            </button>
-            <div className="grid">
-              {home.boards.map((b) => (
-                <button key={b.id} onClick={() => open(b.id)}>
-                  {b.title}
-                  <small>{new Date(b.updated).toLocaleString()}</small>
-                </button>
-              ))}
-            </div>
-          </>
-        ) : (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              try {
-                await api("login", {
-                  ...Object.fromEntries(new FormData(e.target)),
-                  register: e.nativeEvent.submitter.value === "new",
-                });
-                E("");
-                load();
-              } catch (err) {
-                E(err.message);
-              }
-            }}
-          >
-            <h1>把想法畫出來。</h1>
-            <p>從一段對話，開始整理你的白板。</p>
-            <input required name="name" placeholder="帳號" />
-            <input
-              required
-              type="password"
-              minLength={8}
-              name="password"
-              placeholder="密碼（至少 8 碼）"
-            />
-            <button className="primary">登入</button>{" "}
-            <button value="new">註冊</button>
-          </form>
-        )}
+          ))}
+        </div>
         <p>{error}</p>
       </section>
     </main>
